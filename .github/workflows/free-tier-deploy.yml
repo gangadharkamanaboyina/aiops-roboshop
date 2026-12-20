@@ -52,6 +52,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Preflight check AWS OIDC secret
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "ERROR: GitHub secret AWS_ROLE_ARN is not configured." >&2
+            echo "Set up AWS IAM OIDC for GitHub Actions and add secret AWS_ROLE_ARN (and variable TF_STATE_BUCKET for apply/destroy)," >&2
+            echo "OR deploy directly from your machine using: ./scripts/deploy-free-tier.sh" >&2
+            exit 1
+          fi
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:

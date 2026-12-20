@@ -7,7 +7,11 @@ TF_DIR="${ROOT_DIR}/terraform/free-tier"
 AWS_REGION="${AWS_REGION:-us-east-1}"
 INSTANCE_TYPE="${INSTANCE_TYPE:-t3.micro}"
 ENABLE_OBSERVABILITY="${ENABLE_OBSERVABILITY:-false}"
-REPO_REF="${REPO_REF:-main}"
+CURRENT_BRANCH="$(git -C "${ROOT_DIR}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+if [[ "${CURRENT_BRANCH}" == "HEAD" ]]; then
+  CURRENT_BRANCH="main"
+fi
+REPO_REF="${REPO_REF:-${CURRENT_BRANCH}}"
 BUDGET_EMAIL="${BUDGET_EMAIL:-}"
 
 for bin in aws terraform curl; do

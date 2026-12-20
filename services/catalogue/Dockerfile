@@ -8,8 +8,7 @@ RUN addgroup -S roboshop && adduser -S roboshop -G roboshop
 WORKDIR /opt/app
 LABEL project="roboshop" \
       component="catalogue"
-ENV mongo="true" \
-    MONGO_URL="mongodb://mongodb:27017/catalogue"
+ENV MONGO_URL="mongodb://mongodb:27017/catalogue"
 EXPOSE 8080
 COPY --from=builder --chown=roboshop:roboshop /opt/app /opt/app/
 USER roboshop

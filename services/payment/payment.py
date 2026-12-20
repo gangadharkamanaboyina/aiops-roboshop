@@ -71,25 +71,31 @@ def pay(id):
         anonymous_user = False
 
     # check that the cart is valid
-    # this will blow up if the cart is not valid
-    has_shipping = False
-    for item in cart.get('items'):
-        if item.get('sku') == 'SHIP':
-            has_shipping = True
-
-    if cart.get('total', 0) == 0 or has_shipping == False:
-        app.logger.warn('cart not valid')
+    if not isinstance(cart, dict) or not isinstance(cart.get('items'), list):
+        app.logger.warning('cart not valid')
         return 'cart not valid', 400
 
-    # dummy call to payment gateway, hope they dont object
-    try:
-        req = requests.get(PAYMENT_GATEWAY)
-        app.logger.info('{} returned {}'.format(PAYMENT_GATEWAY, req.status_code))
-    except requests.exceptions.RequestException as err:
-        app.logger.error(err)
-        return str(err), 500
-    if req.status_code != 200:
-        return 'payment error', req.status_code
+    has_shipping = False
+    for item in cart.get('items'):
+        if isinstance(item, dict) and item.get('sku') == 'SHIP':
+            has_shipping = True
+
+    if cart.get('total', 0) == 0 or not has_shipping:
+        app.logger.warning('cart not valid')
+        return 'cart not valid', 400
+
+    # dummy call to payment gateway (set PAYMENT_GATEWAY=mock in offline/private envs)
+    if PAYMENT_GATEWAY.lower() in ('', 'mock'):
+        app.logger.info('mock payment gateway enabled; skipping external request')
+    else:
+        try:
+            req = requests.get(PAYMENT_GATEWAY, timeout=5)
+            app.logger.info('{} returned {}'.format(PAYMENT_GATEWAY, req.status_code))
+        except requests.exceptions.RequestException as err:
+            app.logger.error(err)
+            return str(err), 500
+        if req.status_code != 200:
+            return 'payment error', req.status_code
 
     # Prometheus
     # items purchased
@@ -121,7 +127,7 @@ def pay(id):
         app.logger.error(err)
         return str(err), 500
     if req.status_code != 200:
-        return 'order history update error', req.status_code
+        return 'cart delete error', req.status_code
 
     return jsonify({ 'orderid': orderid })
 
@@ -140,8 +146,10 @@ def queueOrder(order):
 def countItems(items):
     count = 0
     for item in items:
-        if item.get('sku') != 'SHIP':
-            count += item.get('qty')
+        if isinstance(item, dict) and item.get('sku') != 'SHIP':
+            qty = item.get('qty', 0)
+            if isinstance(qty, (int, float)):
+                count += qty
 
     return count
 

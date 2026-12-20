@@ -33,8 +33,7 @@ ENV CART_HOST="cart" \
     USER_HOST="user" \
     USER_PORT="8080" \
     AMQP_HOST="rabbitmq" \
-    AMQP_USER="roboshop" \
-    AMQP_PASS="roboshop123"
+    AMQP_USER="roboshop"
 
 USER roboshop
 HEALTHCHECK --interval=10s --timeout=5s --retries=3 \

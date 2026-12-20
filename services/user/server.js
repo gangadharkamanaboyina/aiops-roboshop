@@ -7,12 +7,35 @@ instana({
     }
 });
 
+const crypto = require('crypto');
 const { MongoClient, ObjectId } = require('mongodb');
 const { createClient } = require('redis');
 const bodyParser = require('body-parser');
 const express = require('express');
 const pino = require('pino');
 const expPino = require('express-pino-logger');
+
+function hashPassword(password) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+    return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password, stored) {
+    if (typeof stored !== 'string') {
+        return false;
+    }
+    if (stored.startsWith('scrypt$')) {
+        const parts = stored.split('$');
+        if (parts.length !== 3) {
+            return false;
+        }
+        const expected = Buffer.from(parts[2], 'hex');
+        const actual = crypto.scryptSync(password, parts[1], expected.length);
+        return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    }
+    return false;
+}
 
 // MongoDB
 let db;
@@ -97,11 +120,14 @@ app.get('/check/:id', async (req, res) => {
     }
 });
 
-// return all users for debugging only
+// return all users for debugging only (disabled by default)
 app.get('/users', async (req, res) => {
+    if (process.env.ENABLE_DEBUG_ENDPOINTS !== 'true') {
+        return res.status(403).send('debug endpoint disabled');
+    }
     if (mongoConnected) {
         try {
-            const users = await usersCollection.find().toArray();
+            const users = await usersCollection.find({}, { projection: { password: 0 } }).toArray();
             res.json(users);
         } catch (e) {
             req.log.error('ERROR', e);
@@ -114,7 +140,7 @@ app.get('/users', async (req, res) => {
 });
 
 app.post('/login', async (req, res) => {
-    req.log.info('login', req.body);
+    req.log.info('login', { name: req.body.name });
     if (req.body.name === undefined || req.body.password === undefined) {
         req.log.warn('credentails not complete');
         res.status(400).send('name or passowrd not supplied');
@@ -123,10 +149,11 @@ app.post('/login', async (req, res) => {
             const user = await usersCollection.findOne({
                 name: req.body.name,
             });
-            req.log.info('user', user);
             if (user) {
-                if (user.password == req.body.password) {
-                    res.json(user);
+                if (verifyPassword(req.body.password, user.password)) {
+                    const safeUser = Object.assign({}, user);
+                    delete safeUser.password;
+                    res.json(safeUser);
                 } else {
                     res.status(404).send('incorrect password');
                 }
@@ -145,7 +172,7 @@ app.post('/login', async (req, res) => {
 
 // TODO - validate email address format
 app.post('/register', async (req, res) => {
-    req.log.info('register', req.body);
+    req.log.info('register', { name: req.body.name, email: req.body.email });
     if (req.body.name === undefined || req.body.password === undefined || req.body.email === undefined) {
         req.log.warn('insufficient data');
         res.status(400).send('insufficient data');
@@ -158,10 +185,10 @@ app.post('/register', async (req, res) => {
             } else {
                 const r = await usersCollection.insertOne({
                     name: req.body.name,
-                    password: req.body.password,
+                    password: hashPassword(req.body.password),
                     email: req.body.email
                 });
-                req.log.info('inserted', r.result);
+                req.log.info('inserted', r.insertedId);
                 res.send('OK');
             }
         } catch (e) {
