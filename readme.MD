@@ -240,7 +240,8 @@ Before deploying cloud infrastructure:
 
 -   [x] Created the local `aiops-roboshop` Git repository.
 -   [x] Created the initial README commit.
--   [ ] Connect the local repository to GitHub.
+-   [x] Connect the local repository to GitHub.
+-   [x] Add initial architecture overview documentation.
 -   [ ] Review the Roboshop architecture and source code.
 -   [ ] Map service dependencies and runtime requirements.
 -   [ ] Begin hands-on implementation.

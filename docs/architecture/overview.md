@@ -21,18 +21,22 @@ The project will initially implement a functional Roboshop application. AI/AIOps
 
 | Layer | Technology |
 |---|---|
-| Frontend | React |
-| Backend | Python, FastAPI |
+| Frontend | Existing Roboshop Frontend (Nginx + static HTML/CSS/JS) |
+| Backend Services | Existing Roboshop microservices (Node.js, Java/Spring Boot, Python, Go) |
+| AI/AIOps API Layer (planned) | Python, FastAPI |
 | Databases | MongoDB, Redis, MySQL |
 | Messaging | RabbitMQ |
 | Containers | Docker |
 | Orchestration | Kubernetes, Amazon EKS |
+| Packaging | Helm |
 | Infrastructure as Code | Terraform |
 | CI/CD | GitHub Actions |
-| GitOps | ArgoCD |
+| GitOps | Argo CD |
 | Monitoring | Prometheus, Grafana |
 | Observability | OpenTelemetry |
 | AI/AIOps | Python, ML, LLM integration |
+
+> Note: Core e-commerce services reuse the existing Roboshop microservices rather than rewriting them. Python and FastAPI are planned specifically for the AIOps/incident-analysis layer.
 
 ## 4. Development Principles
 
