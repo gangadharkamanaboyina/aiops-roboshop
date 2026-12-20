@@ -23,6 +23,10 @@ done
 
 echo "[1/4] Verifying AWS credentials..."
 aws sts get-caller-identity --region "${AWS_REGION}"
+# Bridge AWS CLI v2 `aws login` / SSO temporary credentials into Terraform's environment.
+if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
+  eval "$(aws configure export-credentials --format env)"
+fi
 
 if [[ -z "${ALLOWED_CIDR:-}" ]]; then
   echo "[2/4] Detecting your public IPv4 address for restricted security group..."

@@ -1,33 +1,43 @@
-name: Free-Tier AWS One-Click Deploy
+name: Free-Tier AWS CD (Manual Approval)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/free-tier/**"
+      - "docker/**"
+      - "services/**"
+      - "aiops/**"
+      - "observability/**"
+      - ".github/workflows/free-tier-deploy.yml"
   workflow_dispatch:
     inputs:
       action:
-        description: "Terraform action to run"
+        description: "Terraform action (plan only, apply, or destroy)"
         required: true
         type: choice
-        default: plan
+        default: apply
         options:
           - plan
           - apply
           - destroy
       instance_type:
-        description: "EC2 instance type (t3.micro is Free Tier eligible)"
-        required: true
+        description: "EC2 instance type override (defaults to t3.micro)"
+        required: false
         type: string
-        default: t3.micro
+        default: ""
       allowed_cidr:
-        description: "Your public IP CIDR (e.g. 203.0.113.10/32)"
-        required: true
+        description: "Allowed IP CIDR override (defaults to repo var ALLOWED_CIDR)"
+        required: false
         type: string
+        default: ""
       enable_observability:
         description: "Include Prometheus & Grafana (keep false on t3.micro)"
         required: false
         type: boolean
         default: false
       budget_alert_email:
-        description: "Optional AWS Budget alert email"
+        description: "Optional AWS Budget alert email override"
         required: false
         type: string
         default: ""
@@ -40,26 +50,49 @@ concurrency:
   group: free-tier-terraform
   cancel-in-progress: false
 
-# Prerequisites in GitHub repository settings (no long-lived AWS keys):
-#   Secrets: AWS_ROLE_ARN (IAM role trusted for GitHub OIDC)
-#   Optional Vars: AWS_REGION (default us-east-1), TF_STATE_BUCKET (required for persistent state across runs)
+# One-time setup in GitHub Repository Settings (100% free on public repos):
+#   1. Settings -> Environments -> New environment: "aws-free-tier"
+#      Enable "Required reviewers" and add yourself (enforces manual approval before apply/destroy).
+#   2. Settings -> Secrets and variables -> Actions:
+#      Secret:   AWS_ROLE_ARN       (IAM role ARN trusted for GitHub OIDC)
+#      Variable: TF_STATE_BUCKET    (Private S3 bucket for Terraform state)
+#      Variable: ALLOWED_CIDR       (Your public IP as x.x.x.x/32)
+#      Optional Variables: AWS_REGION (us-east-1), INSTANCE_TYPE (t3.micro),
+#                          ENABLE_OBSERVABILITY (false), BUDGET_ALERT_EMAIL
 jobs:
-  terraform:
+  plan:
+    name: Terraform Plan
     runs-on: ubuntu-latest
     env:
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_DIR: terraform/free-tier
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'apply' }}
+      INSTANCE_TYPE: ${{ inputs.instance_type || vars.INSTANCE_TYPE || 't3.micro' }}
+      ALLOWED_CIDR: ${{ inputs.allowed_cidr || vars.ALLOWED_CIDR || '' }}
+      ENABLE_OBSERVABILITY: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.enable_observability) || vars.ENABLE_OBSERVABILITY || 'false' }}
+      BUDGET_ALERT_EMAIL: ${{ inputs.budget_alert_email || vars.BUDGET_ALERT_EMAIL || '' }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Preflight check AWS OIDC secret
-        env:
-          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      - name: Preflight check required CD configuration
         run: |
+          missing=0
           if [ -z "$AWS_ROLE_ARN" ]; then
             echo "ERROR: GitHub secret AWS_ROLE_ARN is not configured." >&2
-            echo "Set up AWS IAM OIDC for GitHub Actions and add secret AWS_ROLE_ARN (and variable TF_STATE_BUCKET for apply/destroy)," >&2
-            echo "OR deploy directly from your machine using: ./scripts/deploy-free-tier.sh" >&2
+            missing=1
+          fi
+          if [ -z "$TF_STATE_BUCKET" ]; then
+            echo "ERROR: GitHub variable TF_STATE_BUCKET is not configured (required so state persists for destroy)." >&2
+            missing=1
+          fi
+          if [ "$ACTION" != "destroy" ] && [ -z "$ALLOWED_CIDR" ]; then
+            echo "ERROR: GitHub variable ALLOWED_CIDR (e.g. 203.0.113.10/32) is not configured." >&2
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "Configure these under Settings -> Secrets and variables -> Actions, or deploy locally with ./scripts/deploy-free-tier.sh" >&2
             exit 1
           fi
 
@@ -73,21 +106,14 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.10.5
+          terraform_wrapper: false
 
-      - name: Configure S3 remote state and Terraform Init
+      - name: Configure S3 backend and initialize Terraform
         run: |
-          if [ -z "${{ vars.TF_STATE_BUCKET }}" ]; then
-            if [ "${{ inputs.action }}" != "plan" ]; then
-              echo "ERROR: TF_STATE_BUCKET repository variable is required for apply/destroy so resources are tracked and can be destroyed cleanly." >&2
-              exit 1
-            fi
-            echo "No TF_STATE_BUCKET set; running plan with local state."
-            terraform -chdir="$TF_DIR" init -backend=false
-          else
-            cat > "$TF_DIR/backend_override.tf" <<EOF
+          cat > "$TF_DIR/backend_override.tf" <<EOF
           terraform {
             backend "s3" {
-              bucket       = "${{ vars.TF_STATE_BUCKET }}"
+              bucket       = "${TF_STATE_BUCKET}"
               key          = "aiops-roboshop/free-tier/terraform.tfstate"
               region       = "${AWS_REGION}"
               use_lockfile = true
@@ -95,34 +121,93 @@ jobs:
             }
           }
           EOF
-            terraform -chdir="$TF_DIR" init
+          terraform -chdir="$TF_DIR" init
+
+      - name: Generate Terraform plan
+        run: |
+          if [ "$ACTION" = "destroy" ]; then
+            terraform -chdir="$TF_DIR" plan -destroy -out=tfplan -no-color \
+              -var="aws_region=${AWS_REGION}" \
+              -var="allowed_cidr=127.0.0.1/32"
+          else
+            terraform -chdir="$TF_DIR" plan -out=tfplan -no-color \
+              -var="aws_region=${AWS_REGION}" \
+              -var="instance_type=${INSTANCE_TYPE}" \
+              -var="allowed_cidr=${ALLOWED_CIDR}" \
+              -var="enable_observability=${ENABLE_OBSERVABILITY}" \
+              -var="budget_alert_email=${BUDGET_ALERT_EMAIL}" \
+              -var="repo_ref=${{ github.ref_name }}"
           fi
 
-      - name: Terraform Plan
-        if: inputs.action == 'plan'
-        run: |
-          terraform -chdir="$TF_DIR" plan \
-            -var="aws_region=${AWS_REGION}" \
-            -var="instance_type=${{ inputs.instance_type }}" \
-            -var="allowed_cidr=${{ inputs.allowed_cidr }}" \
-            -var="enable_observability=${{ inputs.enable_observability }}" \
-            -var="budget_alert_email=${{ inputs.budget_alert_email }}" \
-            -var="repo_ref=${{ github.ref_name }}"
+          {
+            echo "## Terraform Plan (\`${ACTION}\`)"
+            echo '```text'
+            terraform -chdir="$TF_DIR" show -no-color tfplan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Terraform Apply
-        if: inputs.action == 'apply'
-        run: |
-          terraform -chdir="$TF_DIR" apply -auto-approve \
-            -var="aws_region=${AWS_REGION}" \
-            -var="instance_type=${{ inputs.instance_type }}" \
-            -var="allowed_cidr=${{ inputs.allowed_cidr }}" \
-            -var="enable_observability=${{ inputs.enable_observability }}" \
-            -var="budget_alert_email=${{ inputs.budget_alert_email }}" \
-            -var="repo_ref=${{ github.ref_name }}"
+      - name: Upload reviewed plan artifact
+        if: env.ACTION != 'plan'
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-tier-tfplan
+          path: terraform/free-tier/tfplan
+          retention-days: 1
 
-      - name: Terraform Destroy
-        if: inputs.action == 'destroy'
+  apply:
+    name: Terraform Apply (Manual Approval)
+    needs: [plan]
+    if: github.event_name == 'push' || inputs.action == 'apply' || inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    environment: aws-free-tier
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_DIR: terraform/free-tier
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download reviewed plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: free-tier-tfplan
+          path: terraform/free-tier
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+
+      - name: Configure S3 backend and initialize Terraform
         run: |
-          terraform -chdir="$TF_DIR" destroy -auto-approve \
-            -var="aws_region=${AWS_REGION}" \
-            -var="allowed_cidr=127.0.0.1/32"
+          cat > "$TF_DIR/backend_override.tf" <<EOF
+          terraform {
+            backend "s3" {
+              bucket       = "${TF_STATE_BUCKET}"
+              key          = "aiops-roboshop/free-tier/terraform.tfstate"
+              region       = "${AWS_REGION}"
+              use_lockfile = true
+              encrypt      = true
+            }
+          }
+          EOF
+          terraform -chdir="$TF_DIR" init
+
+      - name: Apply approved Terraform plan
+        run: |
+          terraform -chdir="$TF_DIR" apply -auto-approve -no-color tfplan
+          if [ "${{ inputs.action }}" != "destroy" ]; then
+            {
+              echo "## Deployment Outputs"
+              echo '```text'
+              terraform -chdir="$TF_DIR" output -no-color
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
