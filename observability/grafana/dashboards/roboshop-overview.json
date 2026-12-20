@@ -2,7 +2,7 @@
   "title": "Intelligent Roboshop — Platform Overview",
   "uid": "roboshop-overview",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "tags": ["roboshop", "aiops"],
   "panels": [
@@ -11,11 +11,11 @@
       "title": "Service Availability (up)",
       "type": "stat",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
       "targets": [
         {
           "expr": "up",
-          "legendFormat": "{{job}} ({{instance}})"
+          "legendFormat": "{{job}}"
         }
       ]
     },
@@ -24,7 +24,7 @@
       "title": "Firing Alerts",
       "type": "stat",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
       "targets": [
         {
           "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
@@ -33,14 +33,40 @@
       ]
     },
     {
+      "id": 5,
+      "title": "AIOps Incidents Analyzed",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        {
+          "expr": "aiops_incidents_analyzed_total or vector(0)",
+          "legendFormat": "Incidents"
+        }
+      ]
+    },
+    {
       "id": 3,
       "title": "Resident Memory (MiB)",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 6 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
       "targets": [
         {
           "expr": "process_resident_memory_bytes / 1024 / 1024",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "HTTP Request Rate (req/s)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "targets": [
+        {
+          "expr": "sum(rate(http_requests_total[5m])) by (job)",
           "legendFormat": "{{job}}"
         }
       ]
@@ -50,10 +76,23 @@
       "title": "HTTP 5xx Error Ratio",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
       "targets": [
         {
           "expr": "rate(http_requests_total{status=~\"5..\"}[5m]) / clamp_min(rate(http_requests_total[5m]), 0.001)",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "HTTP p95 Latency (s)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job))",
           "legendFormat": "{{job}}"
         }
       ]

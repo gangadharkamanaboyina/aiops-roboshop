@@ -1,10 +1,13 @@
+from collections import deque
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
+from .alertmanager import parse_alertmanager_payload
 from .anomaly import detect_anomalies
 from .correlator import group_alerts, rank_root_cause_candidates
 from .dependencies import get_downstream_impact, get_upstream_dependencies
@@ -19,6 +22,8 @@ app = FastAPI(
 )
 
 _METRICS = MetricsRegistry()
+_INCIDENTS_LOCK = threading.Lock()
+_RECENT_INCIDENTS: Deque[Dict[str, Any]] = deque(maxlen=50)
 
 
 @app.middleware("http")
@@ -98,5 +103,26 @@ def analyze_incident(request: IncidentRequest) -> Dict[str, Any]:
     _METRICS.inc_incidents_analyzed()
     alerts = [AlertEvent(**item.dict()) for item in request.alerts]
     metric_points = [MetricPoint(**item.dict()) for item in (request.metrics or [])]
-    report = build_incident_report(request.incident_id, alerts, metric_points)
-    return report.to_dict()
+    report = build_incident_report(request.incident_id, alerts, metric_points).to_dict()
+    with _INCIDENTS_LOCK:
+        _RECENT_INCIDENTS.appendleft(report)
+    return report
+
+
+@app.post("/webhooks/alertmanager")
+def alertmanager_webhook(payload: Dict[str, Any]) -> Dict[str, Any]:
+    incident_id, alerts = parse_alertmanager_payload(payload)
+    if not alerts:
+        return {"status": "ignored", "reason": "no firing alerts"}
+    _METRICS.inc_incidents_analyzed()
+    report = build_incident_report(incident_id, alerts, []).to_dict()
+    with _INCIDENTS_LOCK:
+        _RECENT_INCIDENTS.appendleft(report)
+    return {"status": "analyzed", "report": report}
+
+
+@app.get("/incidents")
+def list_incidents() -> Dict[str, Any]:
+    with _INCIDENTS_LOCK:
+        items = list(_RECENT_INCIDENTS)
+    return {"count": len(items), "incidents": items}
