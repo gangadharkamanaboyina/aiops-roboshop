@@ -72,6 +72,7 @@ services:
       context: ../services/catalogue
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/catalogue:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     depends_on:
       mongodb:
         condition: service_healthy
@@ -81,6 +82,7 @@ services:
       context: ../services/user
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/user:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
@@ -92,6 +94,7 @@ services:
       context: ../services/cart
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/cart:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
@@ -103,6 +106,7 @@ services:
       context: ../services/shipping
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/shipping:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     environment:
       DB_HOST: mysql
       DB_NAME: ${MYSQL_DATABASE:-cities}
@@ -119,6 +123,7 @@ services:
       context: ../services/payment
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/payment:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     environment:
       AMQP_USER: ${RABBITMQ_DEFAULT_USER:-roboshop}
       AMQP_PASS: ${RABBITMQ_DEFAULT_PASS:-roboshop123}
@@ -135,6 +140,7 @@ services:
       context: ../services/frontend
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/frontend:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-8080}:80"
     depends_on:
@@ -149,6 +155,7 @@ services:
       context: ../aiops
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/aiops:${IMAGE_TAG:-v1}
+    restart: unless-stopped
     ports:
       - "${AIOPS_PORT:-8090}:8090"
     environment:
@@ -164,6 +171,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.54.1
+    restart: unless-stopped
     ports:
       - "9090:9090"
     volumes:
@@ -172,6 +180,7 @@ services:
 
   grafana:
     image: grafana/grafana:11.2.0
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:

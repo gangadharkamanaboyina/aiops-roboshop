@@ -1,12 +1,14 @@
+import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .anomaly import detect_anomalies
 from .correlator import group_alerts, rank_root_cause_candidates
 from .dependencies import get_downstream_impact, get_upstream_dependencies
+from .metrics import MetricsRegistry
 from .models import AlertEvent, MetricPoint
 from .rca import build_incident_report
 
@@ -16,7 +18,20 @@ app = FastAPI(
     description="Advisory anomaly detection, alert correlation, and evidence-based RCA.",
 )
 
-_METRICS_COUNTERS: Dict[str, int] = {"requests_total": 0, "incidents_analyzed": 0}
+_METRICS = MetricsRegistry()
+
+
+@app.middleware("http")
+async def record_metrics_middleware(request: Request, call_next: Any) -> Any:
+    if request.url.path == "/metrics":
+        return await call_next(request)
+    start = time.perf_counter()
+    response = await call_next(request)
+    duration = time.perf_counter() - start
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", request.url.path)
+    _METRICS.record_http_request(request.method, route_path, response.status_code, duration)
+    return response
 
 
 class MetricPayload(BaseModel):
@@ -43,28 +58,16 @@ class IncidentRequest(BaseModel):
 
 @app.get("/health")
 def health() -> Dict[str, str]:
-    _METRICS_COUNTERS["requests_total"] += 1
     return {"status": "ok", "auto_remediation": "disabled"}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)
 def metrics() -> str:
-    return (
-        "# HELP aiops_requests_total Total HTTP requests handled\n"
-        "# TYPE aiops_requests_total counter\n"
-        "aiops_requests_total {req}\n"
-        "# HELP aiops_incidents_analyzed_total Total incidents analyzed\n"
-        "# TYPE aiops_incidents_analyzed_total counter\n"
-        "aiops_incidents_analyzed_total {inc}\n"
-    ).format(
-        req=_METRICS_COUNTERS["requests_total"],
-        inc=_METRICS_COUNTERS["incidents_analyzed"],
-    )
+    return _METRICS.render_prometheus()
 
 
 @app.get("/dependencies/{service}")
 def dependencies(service: str) -> Dict[str, Any]:
-    _METRICS_COUNTERS["requests_total"] += 1
     return {
         "service": service,
         "upstream_dependencies": get_upstream_dependencies(service),
@@ -74,7 +77,6 @@ def dependencies(service: str) -> Dict[str, Any]:
 
 @app.post("/analyze/metrics")
 def analyze_metrics(payload: List[MetricPayload]) -> Dict[str, Any]:
-    _METRICS_COUNTERS["requests_total"] += 1
     points = [MetricPoint(**item.dict()) for item in payload]
     anomalies = detect_anomalies(points)
     return {"anomalies": [a.to_dict() for a in anomalies]}
@@ -82,7 +84,6 @@ def analyze_metrics(payload: List[MetricPayload]) -> Dict[str, Any]:
 
 @app.post("/analyze/alerts")
 def analyze_alerts(payload: List[AlertPayload]) -> Dict[str, Any]:
-    _METRICS_COUNTERS["requests_total"] += 1
     alerts = [AlertEvent(**item.dict()) for item in payload]
     clusters = group_alerts(alerts)
     ranked = rank_root_cause_candidates(alerts)
@@ -94,8 +95,7 @@ def analyze_alerts(payload: List[AlertPayload]) -> Dict[str, Any]:
 
 @app.post("/analyze/incident")
 def analyze_incident(request: IncidentRequest) -> Dict[str, Any]:
-    _METRICS_COUNTERS["requests_total"] += 1
-    _METRICS_COUNTERS["incidents_analyzed"] += 1
+    _METRICS.inc_incidents_analyzed()
     alerts = [AlertEvent(**item.dict()) for item in request.alerts]
     metric_points = [MetricPoint(**item.dict()) for item in (request.metrics or [])]
     report = build_incident_report(request.incident_id, alerts, metric_points)

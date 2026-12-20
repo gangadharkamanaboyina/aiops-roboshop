@@ -40,6 +40,9 @@ public class Controller {
 
     @GetMapping(path = "/memory")
     public int memory() {
+        if (!"true".equalsIgnoreCase(System.getenv("ENABLE_CHAOS_ENDPOINTS"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "chaos endpoint disabled");
+        }
         byte[] bytes = new byte[1024 * 1024 * 25];
         Arrays.fill(bytes,(byte)8);
         bytesGlobal.add(bytes);
@@ -49,6 +52,9 @@ public class Controller {
 
     @GetMapping(path = "/free")
     public int free() {
+        if (!"true".equalsIgnoreCase(System.getenv("ENABLE_CHAOS_ENDPOINTS"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "chaos endpoint disabled");
+        }
         bytesGlobal.clear();
 
         return bytesGlobal.size();

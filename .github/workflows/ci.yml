@@ -38,7 +38,7 @@ jobs:
       - name: Validate Terraform formatting and syntax
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.9.5
+          terraform_version: 1.10.5
       - run: |
           terraform -chdir=terraform fmt -check -recursive
           terraform -chdir=terraform init -backend=false

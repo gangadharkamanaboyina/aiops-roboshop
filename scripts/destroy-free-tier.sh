@@ -14,6 +14,10 @@ done
 
 echo "[1/2] Verifying AWS credentials..."
 aws sts get-caller-identity --region "${AWS_REGION}"
+# Bridge AWS CLI v2 `aws login` / SSO temporary credentials into Terraform's environment.
+if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
+  eval "$(aws configure export-credentials --format env)"
+fi
 
 echo "[2/2] Destroying all free-tier resources..."
 terraform -chdir="${TF_DIR}" destroy -auto-approve \
