@@ -164,6 +164,7 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_DIR: terraform/free-tier
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      ENABLE_OBSERVABILITY: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.enable_observability) || vars.ENABLE_OBSERVABILITY || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -211,3 +212,32 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Roll out app changes in-place via SSM
+        if: inputs.action != 'destroy'
+        run: |
+          INSTANCE_ID="$(terraform -chdir="$TF_DIR" output -raw instance_id)"
+          PING_STATUS="$(aws ssm describe-instance-information \
+            --region "$AWS_REGION" \
+            --filters "Key=InstanceIds,Values=${INSTANCE_ID}" \
+            --query "InstanceInformationList[0].PingStatus" \
+            --output text 2>/dev/null || echo "Offline")"
+          if [ "$PING_STATUS" != "Online" ]; then
+            echo "SSM not online yet (new instance bootstrapping); skipping in-place update."
+            exit 0
+          fi
+
+          if [ "$ENABLE_OBSERVABILITY" = "true" ]; then
+            SERVICES=""
+          else
+            SERVICES="mongodb redis mysql rabbitmq catalogue user cart shipping payment frontend aiops"
+          fi
+
+          CMD_ID="$(aws ssm send-command \
+            --region "$AWS_REGION" \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[\"set -e\",\"if [ ! -f /opt/aiops-roboshop/docker/.env ]; then echo Bootstrap still running, skipping in-place update; exit 0; fi\",\"cd /opt/aiops-roboshop\",\"git fetch origin ${{ github.ref_name }} --depth 1\",\"git reset --hard origin/${{ github.ref_name }}\",\"export COMPOSE_PARALLEL_LIMIT=1\",\"docker compose -f docker/docker-compose.yaml up --build -d ${SERVICES}\",\"docker restart docker-frontend-1 || true\"]" \
+            --query "Command.CommandId" \
+            --output text)"
+          echo "Triggered in-place SSM deploy command: $CMD_ID"

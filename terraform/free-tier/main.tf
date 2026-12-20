@@ -187,7 +187,16 @@ resource "aws_instance" "app" {
     repo_ref             = var.repo_ref
     enable_observability = var.enable_observability
   })
-  user_data_replace_on_change = true
+  user_data_replace_on_change = false
+
+  lifecycle {
+    # Prevent destroying/recreating the EC2 host on AMI patch updates or user_data changes.
+    # Application and observability updates roll out in-place via SSM.
+    ignore_changes = [
+      ami,
+      user_data,
+    ]
+  }
 
   tags = {
     Name = "${var.project}-${var.env}-ft-host"
