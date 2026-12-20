@@ -79,6 +79,59 @@ app.use((req, res, next) => {
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(bodyParser.json());
 
+// Lightweight zero-dependency Prometheus metrics
+const latencyBuckets = [0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0];
+const httpReqCounts = Object.create(null);
+const durationBuckets = latencyBuckets.map(() => 0);
+let durationCount = 0;
+let durationSum = 0;
+
+app.use((req, res, next) => {
+    if (req.path === '/metrics') {
+        return next();
+    }
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+        const seconds = Number(process.hrtime.bigint() - start) / 1e9;
+        const routePath = (req.route && req.route.path) ? req.route.path : req.path;
+        const key = `${req.method}|${routePath}|${res.statusCode}`;
+        httpReqCounts[key] = (httpReqCounts[key] || 0) + 1;
+        durationCount += 1;
+        durationSum += seconds;
+        latencyBuckets.forEach((b, i) => {
+            if (seconds <= b) {
+                durationBuckets[i] += 1;
+            }
+        });
+    });
+    next();
+});
+
+app.get('/metrics', (req, res) => {
+    const lines = [
+        '# HELP process_resident_memory_bytes Resident memory size in bytes.',
+        '# TYPE process_resident_memory_bytes gauge',
+        `process_resident_memory_bytes ${process.memoryUsage().rss}`,
+        '# HELP http_requests_total Total HTTP requests by method, path, and status',
+        '# TYPE http_requests_total counter',
+    ];
+    Object.keys(httpReqCounts).sort().forEach((k) => {
+        const [method, path, status] = k.split('|');
+        const safePath = String(path).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        lines.push(`http_requests_total{method="${method}",path="${safePath}",status="${status}"} ${httpReqCounts[k]}`);
+    });
+    lines.push('# HELP http_request_duration_seconds HTTP request latency in seconds');
+    lines.push('# TYPE http_request_duration_seconds histogram');
+    latencyBuckets.forEach((b, i) => {
+        lines.push(`http_request_duration_seconds_bucket{le="${b}"} ${durationBuckets[i]}`);
+    });
+    lines.push(`http_request_duration_seconds_bucket{le="+Inf"} ${durationCount}`);
+    lines.push(`http_request_duration_seconds_sum ${durationSum.toFixed(6)}`);
+    lines.push(`http_request_duration_seconds_count ${durationCount}`);
+    res.set('Content-Type', 'text/plain; version=0.0.4');
+    res.send(lines.join('\n') + '\n');
+});
+
 app.get('/health', (req, res) => {
     const stat = {
         app: 'OK',

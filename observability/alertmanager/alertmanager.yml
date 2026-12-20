@@ -1,0 +1,15 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: aiops-advisory
+  group_by: ["alertname", "job"]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: aiops-advisory
+    webhook_configs:
+      - url: http://aiops:8090/webhooks/alertmanager
+        send_resolved: true
