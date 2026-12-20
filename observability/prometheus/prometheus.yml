@@ -15,17 +15,16 @@ scrape_configs:
     static_configs:
       - targets: ["aiops:8090"]
 
-  - job_name: shipping
-    metrics_path: /actuator/prometheus
+  - job_name: cart
+    metrics_path: /metrics
     static_configs:
-      - targets: ["shipping:8080"]
+      - targets: ["cart:8080"]
 
-  - job_name: roboshop-http-health
-    metrics_path: /health
+  - job_name: payment
+    metrics_path: /metrics
     static_configs:
-      - targets:
-          - catalogue:8080
-          - user:8080
-          - cart:8080
-          - payment:8080
-          - frontend:80
+      - targets: ["payment:8080"]
+
+  # Note: catalogue, user, and frontend expose JSON/stub_status on /health (not
+  # Prometheus format), and shipping lacks micrometer-registry-prometheus for
+  # /actuator/prometheus. Add scrape jobs once instrumented or via exporters.

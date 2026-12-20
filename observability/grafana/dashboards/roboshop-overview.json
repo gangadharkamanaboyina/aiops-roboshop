@@ -10,6 +10,7 @@
       "id": 1,
       "title": "Service Availability (up)",
       "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
       "targets": [
         {
@@ -22,6 +23,7 @@
       "id": 2,
       "title": "Firing Alerts",
       "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
       "targets": [
         {
@@ -34,6 +36,7 @@
       "id": 3,
       "title": "Resident Memory (MiB)",
       "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 6 },
       "targets": [
         {
@@ -46,6 +49,7 @@
       "id": 4,
       "title": "HTTP 5xx Error Ratio",
       "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
       "targets": [
         {
