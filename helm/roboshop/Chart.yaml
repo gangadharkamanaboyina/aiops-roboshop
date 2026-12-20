@@ -1,0 +1,6 @@
+apiVersion: v2
+name: roboshop
+description: Helm chart for Intelligent Roboshop microservices and AIOps analyzer
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

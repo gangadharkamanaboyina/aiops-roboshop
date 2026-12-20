@@ -236,15 +236,42 @@ Before deploying cloud infrastructure:
 -   Destroy temporary infrastructure when it is no longer needed, after
     verifying what will be deleted.
 
+## Quickstart (Local)
+
+### Run AIOps analyzer & unit tests (Python 3.9+, zero extra packages required)
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m aiops.app.cli --sample tests/sample_data.json
+```
+
+### Run full stack with Docker Compose
+
+```bash
+cp docker/.env.example docker/.env
+docker compose -f docker/docker-compose.yaml up --build -d
+```
+
+Open http://localhost:8080 (frontend), http://localhost:8090/health (AIOps API), http://localhost:9090 (Prometheus), and http://localhost:3000 (Grafana).
+
+> Note: `dispatch` (Go AMQP consumer) is not yet imported into `services/`; it is tracked as `enabled: false` in `helm/roboshop/values.yaml`.
+
 ## Current status
 
 -   [x] Created the local `aiops-roboshop` Git repository.
 -   [x] Created the initial README commit.
 -   [x] Connect the local repository to GitHub.
 -   [x] Add initial architecture overview documentation.
--   [ ] Review the Roboshop architecture and source code.
--   [ ] Map service dependencies and runtime requirements.
--   [ ] Begin hands-on implementation.
+-   [x] Map service dependencies and runtime requirements (`docs/architecture/service-map.md`).
+-   [x] Import 10 of 11 Roboshop microservices (`services/`) and unified Compose stack (`docker/`).
+-   [x] Add Kubernetes Helm chart (`helm/roboshop/`) and Argo CD Application (`helm/argocd/`).
+-   [x] Add Terraform AWS/EKS foundation reusing pinned VPC and SG modules (`terraform/`).
+-   [x] Add Prometheus, Grafana, and OpenTelemetry configs (`observability/`).
+-   [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml`), ADR (`docs/decisions/`), and runbook (`docs/runbooks/`).
+-   [x] Implement advisory AIOps engine (`aiops/`) with unit tests (`tests/`).
+-   [ ] Import `dispatch` Go service source (`dispatch-v3.zip`).
+-   [ ] Validate Docker Compose build, `helm lint`, and `terraform validate` in an environment with those CLIs / CI.
+-   [ ] Deploy to AWS EKS after reviewing costs and configuring remote state + secrets.
 
 ## Learning approach
 

@@ -1,0 +1,27 @@
+global:
+  imageTag: dev
+
+ingress:
+  enabled: true
+  host: roboshop.dev.local
+
+hpa:
+  enabled: false
+
+services:
+  frontend:
+    replicas: 1
+  catalogue:
+    replicas: 1
+  user:
+    replicas: 1
+  cart:
+    replicas: 1
+  shipping:
+    replicas: 1
+  payment:
+    replicas: 1
+  aiops:
+    replicas: 1
+  dispatch:
+    enabled: false

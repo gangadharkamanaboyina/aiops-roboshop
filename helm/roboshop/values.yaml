@@ -1,0 +1,173 @@
+global:
+  imageRegistry: roboshop
+  imageTag: v1
+  imagePullPolicy: IfNotPresent
+
+namespace: roboshop
+
+secrets:
+  create: true
+  existingSecret: ""
+  mysqlRootPassword: "REPLACE_WITH_SECRET"
+  mysqlUser: "shipping"
+  mysqlPassword: "REPLACE_WITH_SECRET"
+  rabbitmqUser: "roboshop"
+  rabbitmqPassword: "REPLACE_WITH_SECRET"
+
+ingress:
+  enabled: false
+  className: nginx
+  host: roboshop.local
+  annotations: {}
+
+hpa:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 75
+
+datastores:
+  mongodb:
+    enabled: true
+    image: mongodb
+    port: 27017
+    storage: 5Gi
+    mountPath: /data/db
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  redis:
+    enabled: true
+    image: redis
+    port: 6379
+    storage: 1Gi
+    mountPath: /data
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  mysql:
+    enabled: true
+    image: mysql
+    port: 3306
+    storage: 5Gi
+    mountPath: /var/lib/mysql
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+  rabbitmq:
+    enabled: true
+    image: rabbitmq
+    port: 5672
+    storage: 2Gi
+    mountPath: /var/lib/rabbitmq
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+services:
+  catalogue:
+    enabled: true
+    image: catalogue
+    replicas: 1
+    port: 8080
+    probePath: /health
+    env:
+      MONGO: "true"
+      MONGO_URL: "mongodb://mongodb:27017/catalogue"
+  user:
+    enabled: true
+    image: user
+    replicas: 1
+    port: 8080
+    probePath: /health
+    env:
+      MONGO: "true"
+      REDIS_URL: "redis://redis:6379"
+      MONGO_URL: "mongodb://mongodb:27017/users"
+  cart:
+    enabled: true
+    image: cart
+    replicas: 1
+    port: 8080
+    probePath: /health
+    env:
+      REDIS_HOST: "redis"
+      CATALOGUE_HOST: "catalogue"
+      CATALOGUE_PORT: "8080"
+  shipping:
+    enabled: true
+    image: shipping
+    replicas: 1
+    port: 8080
+    probePath: /health
+    env:
+      CART_ENDPOINT: "cart:8080"
+      DB_HOST: "mysql"
+  payment:
+    enabled: true
+    image: payment
+    replicas: 1
+    port: 8080
+    probePath: /health
+    env:
+      CART_HOST: "cart"
+      CART_PORT: "8080"
+      USER_HOST: "user"
+      USER_PORT: "8080"
+      AMQP_HOST: "rabbitmq"
+    secretEnv:
+      AMQP_USER: rabbitmq-user
+      AMQP_PASS: rabbitmq-password
+  frontend:
+    enabled: true
+    image: frontend
+    replicas: 1
+    port: 80
+    serviceType: ClusterIP
+    probePath: /health
+    env: {}
+  aiops:
+    enabled: true
+    image: aiops
+    replicas: 1
+    port: 8090
+    probePath: /health
+    env:
+      AIOPS_ENABLE_LLM: "false"
+      AIOPS_AUTO_REMEDIATION: "false"
+      PROMETHEUS_URL: "http://prometheus:9090"
+  dispatch:
+    enabled: false
+    image: dispatch
+    replicas: 1
+    port: 8080
+    probePath: ""
+    env:
+      AMQP_HOST: "rabbitmq"
+    secretEnv:
+      AMQP_USER: rabbitmq-user
+      AMQP_PASS: rabbitmq-password
+
+defaultResources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 384Mi
