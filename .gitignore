@@ -27,6 +27,9 @@ dist/
 build/
 npm-debug.log*
 
+# Java / Maven
+target/
+
 # Docker
 *.log
 

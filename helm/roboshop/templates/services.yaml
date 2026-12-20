@@ -18,6 +18,8 @@ spec:
     metadata:
       labels:
         app: {{ $name }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
     spec:
       containers:
         - name: {{ $name }}
@@ -25,7 +27,15 @@ spec:
           imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
           ports:
             - containerPort: {{ $svc.port }}
+          {{- if or $svc.configEnv $svc.env $svc.secretEnv }}
           env:
+            {{- range $k, $configKey := $svc.configEnv }}
+            - name: {{ $k }}
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ $root.Release.Name }}-config
+                  key: {{ $configKey }}
+            {{- end }}
             {{- range $k, $v := $svc.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
@@ -37,7 +47,17 @@ spec:
                   name: {{ include "roboshop.secretName" $root }}
                   key: {{ $secretKey }}
             {{- end }}
+          {{- end }}
           {{- if $svc.probePath }}
+          {{- with $svc.startupProbe }}
+          startupProbe:
+            httpGet:
+              path: {{ $svc.probePath }}
+              port: {{ $svc.port }}
+            initialDelaySeconds: {{ .initialDelaySeconds | default 10 }}
+            periodSeconds: {{ .periodSeconds | default 5 }}
+            failureThreshold: {{ .failureThreshold | default 30 }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: {{ $svc.probePath }}

@@ -1,0 +1,117 @@
+name: Free-Tier AWS One-Click Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action to run"
+        required: true
+        type: choice
+        default: plan
+        options:
+          - plan
+          - apply
+          - destroy
+      instance_type:
+        description: "EC2 instance type (t3.micro is Free Tier eligible)"
+        required: true
+        type: string
+        default: t3.micro
+      allowed_cidr:
+        description: "Your public IP CIDR (e.g. 203.0.113.10/32)"
+        required: true
+        type: string
+      enable_observability:
+        description: "Include Prometheus & Grafana (keep false on t3.micro)"
+        required: false
+        type: boolean
+        default: false
+      budget_alert_email:
+        description: "Optional AWS Budget alert email"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: free-tier-terraform
+  cancel-in-progress: false
+
+# Prerequisites in GitHub repository settings (no long-lived AWS keys):
+#   Secrets: AWS_ROLE_ARN (IAM role trusted for GitHub OIDC)
+#   Optional Vars: AWS_REGION (default us-east-1), TF_STATE_BUCKET (required for persistent state across runs)
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_DIR: terraform/free-tier
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Configure S3 remote state and Terraform Init
+        run: |
+          if [ -z "${{ vars.TF_STATE_BUCKET }}" ]; then
+            if [ "${{ inputs.action }}" != "plan" ]; then
+              echo "ERROR: TF_STATE_BUCKET repository variable is required for apply/destroy so resources are tracked and can be destroyed cleanly." >&2
+              exit 1
+            fi
+            echo "No TF_STATE_BUCKET set; running plan with local state."
+            terraform -chdir="$TF_DIR" init -backend=false
+          else
+            cat > "$TF_DIR/backend_override.tf" <<EOF
+          terraform {
+            backend "s3" {
+              bucket       = "${{ vars.TF_STATE_BUCKET }}"
+              key          = "aiops-roboshop/free-tier/terraform.tfstate"
+              region       = "${AWS_REGION}"
+              use_lockfile = true
+              encrypt      = true
+            }
+          }
+          EOF
+            terraform -chdir="$TF_DIR" init
+          fi
+
+      - name: Terraform Plan
+        if: inputs.action == 'plan'
+        run: |
+          terraform -chdir="$TF_DIR" plan \
+            -var="aws_region=${AWS_REGION}" \
+            -var="instance_type=${{ inputs.instance_type }}" \
+            -var="allowed_cidr=${{ inputs.allowed_cidr }}" \
+            -var="enable_observability=${{ inputs.enable_observability }}" \
+            -var="budget_alert_email=${{ inputs.budget_alert_email }}" \
+            -var="repo_ref=${{ github.ref_name }}"
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        run: |
+          terraform -chdir="$TF_DIR" apply -auto-approve \
+            -var="aws_region=${AWS_REGION}" \
+            -var="instance_type=${{ inputs.instance_type }}" \
+            -var="allowed_cidr=${{ inputs.allowed_cidr }}" \
+            -var="enable_observability=${{ inputs.enable_observability }}" \
+            -var="budget_alert_email=${{ inputs.budget_alert_email }}" \
+            -var="repo_ref=${{ github.ref_name }}"
+
+      - name: Terraform Destroy
+        if: inputs.action == 'destroy'
+        run: |
+          terraform -chdir="$TF_DIR" destroy -auto-approve \
+            -var="aws_region=${AWS_REGION}" \
+            -var="allowed_cidr=127.0.0.1/32"

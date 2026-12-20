@@ -5,13 +5,6 @@ metadata:
   labels:
     {{- include "roboshop.labels" . | nindent 4 }}
 data:
-  CATALOGUE_HOST: "catalogue"
-  USER_HOST: "user"
-  CART_HOST: "cart"
-  SHIPPING_HOST: "shipping"
-  PAYMENT_HOST: "payment"
-  MONGO_HOST: "mongodb"
-  REDIS_HOST: "redis"
-  MYSQL_HOST: "mysql"
-  AMQP_HOST: "rabbitmq"
-  MYSQL_DATABASE: "cities"
+  {{- range $k, $v := .Values.config }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

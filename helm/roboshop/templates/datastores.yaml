@@ -35,6 +35,8 @@ spec:
     metadata:
       labels:
         app: {{ $name }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
     spec:
       containers:
         - name: {{ $name }}
@@ -50,7 +52,10 @@ spec:
                   name: {{ include "roboshop.secretName" $root }}
                   key: mysql-root-password
             - name: MYSQL_DATABASE
-              value: "cities"
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ $root.Release.Name }}-config
+                  key: MYSQL_DATABASE
             - name: MYSQL_USER
               valueFrom:
                 secretKeyRef:
@@ -74,6 +79,16 @@ spec:
                   name: {{ include "roboshop.secretName" $root }}
                   key: rabbitmq-password
           {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $db.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: {{ $db.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
           volumeMounts:
             - name: data
               mountPath: {{ $db.mountPath }}
@@ -84,6 +99,9 @@ spec:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
+        {{- if $root.Values.global.storageClassName }}
+        storageClassName: {{ $root.Values.global.storageClassName | quote }}
+        {{- end }}
         resources:
           requests:
             storage: {{ $db.storage }}

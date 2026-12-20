@@ -1,11 +1,29 @@
 global:
+  # Override at deploy time with your ECR registry:
+  #   --set global.imageRegistry=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/aiops-roboshop
   imageTag: dev
+  imagePullPolicy: IfNotPresent
+  storageClassName: gp3
+
+# Secrets must be pre-created in the cluster (never committed to Git):
+#   kubectl -n roboshop create secret generic roboshop-secrets \
+#     --from-literal=mysql-root-password='...' \
+#     --from-literal=mysql-user='shipping' \
+#     --from-literal=mysql-password='...' \
+#     --from-literal=rabbitmq-user='roboshop' \
+#     --from-literal=rabbitmq-password='...'
+secrets:
+  create: false
+  existingSecret: roboshop-secrets
 
 ingress:
-  enabled: true
+  enabled: false
   host: roboshop.dev.local
 
 hpa:
+  enabled: false
+
+pdb:
   enabled: false
 
 services:
