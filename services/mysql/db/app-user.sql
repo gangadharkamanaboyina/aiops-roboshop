@@ -1,4 +1,5 @@
-CREATE USER IF NOT EXISTS 'shipping'@'%' IDENTIFIED WITH mysql_native_password BY 'RoboShop@1';
-GRANT ALL ON cities.* TO 'shipping'@'%';
-FLUSH PRIVILEGES;
+-- Application database user and grants are provisioned by the official
+-- mysql:8.0 entrypoint using MYSQL_DATABASE, MYSQL_USER, and MYSQL_PASSWORD
+-- injected from Kubernetes Secrets (Helm) or docker/.env (Docker Compose).
+
 

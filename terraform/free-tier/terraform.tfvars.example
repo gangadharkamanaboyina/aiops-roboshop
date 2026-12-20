@@ -1,0 +1,22 @@
+project    = "aiops-roboshop"
+env        = "dev"
+aws_region = "us-east-1"
+
+# Free Tier eligible EC2 instance + max 30 GB gp3 EBS
+instance_type  = "t3.micro"
+root_volume_gb = 30
+swap_size_gb   = 4
+
+# Replace with your public IP CIDR (scripts/deploy-free-tier.sh fills this automatically)
+allowed_cidr = "REPLACE_WITH_YOUR_IP/32"
+
+# Optional SSH (false recommended; use SSM Session Manager instead)
+enable_ssh = false
+key_name   = ""
+
+# Keep false on t3.micro (1 GB RAM); set true if using t3.small/t3.medium
+enable_observability = false
+
+# Optional billing guard email (alerts at 80% actual & 100% forecasted of monthly_budget_usd)
+budget_alert_email = ""
+monthly_budget_usd = 1

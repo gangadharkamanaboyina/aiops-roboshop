@@ -13,12 +13,14 @@ spec:
       valueFiles:
         - values.yaml
         - values-dev.yaml
+      # Override global.imageRegistry / global.imageTag once ECR repos are pushed.
   destination:
     server: https://kubernetes.default.svc
     namespace: roboshop
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
+    # Manual sync until ECR images and roboshop-secrets exist in the cluster.
+    # automated:
+    #   prune: true
+    #   selfHeal: true
     syncOptions:
       - CreateNamespace=true

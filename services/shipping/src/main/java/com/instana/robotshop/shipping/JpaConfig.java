@@ -13,17 +13,35 @@ public class JpaConfig {
 
     @Bean
     public DataSource getDataSource() {
-        String JDBC_URL = String.format("jdbc:mysql://%s/cities?useSSL=false&autoReconnect=true", System.getenv("DB_HOST") == null ? "mysql" : System.getenv("DB_HOST"));
+        String dbHost = getenvOrDefault("DB_HOST", "mysql");
+        String dbName = getenvOrDefault("DB_NAME", "cities");
+        String dbUser = getenvOrDefault("DB_USER", "shipping");
+        String dbPass = System.getenv("DB_PASS");
+        if (dbPass == null || dbPass.isEmpty()) {
+            throw new IllegalStateException("DB_PASS environment variable must be set");
+        }
+        String useSsl = getenvOrDefault("DB_SSL", "false");
+        String publicKeyParam = "true".equalsIgnoreCase(useSsl) ? "" : "&allowPublicKeyRetrieval=true";
 
-        logger.info("jdbc url {}", JDBC_URL);
+        String jdbcUrl = String.format(
+            "jdbc:mysql://%s/%s?useSSL=%s%s&autoReconnect=true",
+            dbHost, dbName, useSsl, publicKeyParam
+        );
+
+        logger.info("jdbc url {}", jdbcUrl);
 
         DataSourceBuilder bob = DataSourceBuilder.create();
 
-        bob.driverClassName("com.mysql.jdbc.Driver");
-        bob.url(JDBC_URL);
-        bob.username("shipping");
-        bob.password("RoboShop@1");
+        bob.driverClassName("com.mysql.cj.jdbc.Driver");
+        bob.url(jdbcUrl);
+        bob.username(dbUser);
+        bob.password(dbPass);
 
         return bob.build();
+    }
+
+    private String getenvOrDefault(String key, String defaultValue) {
+        String value = System.getenv(key);
+        return (value == null || value.isEmpty()) ? defaultValue : value;
     }
 }

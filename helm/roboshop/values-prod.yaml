@@ -1,0 +1,53 @@
+global:
+  # Set via CI/CD or --set global.imageRegistry=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/aiops-roboshop
+  # Use immutable git SHA tags in production rather than "latest" or "prod".
+  imageTag: v1
+  imagePullPolicy: IfNotPresent
+  storageClassName: gp3
+
+# In production, manage via External Secrets Operator (AWS Secrets Manager / SSM Parameter Store).
+secrets:
+  create: false
+  existingSecret: roboshop-secrets
+
+config:
+  PROMETHEUS_URL: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: roboshop.example.com
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  tls:
+    - hosts:
+        - roboshop.example.com
+      secretName: roboshop-tls
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+services:
+  frontend:
+    replicas: 2
+  catalogue:
+    replicas: 2
+  user:
+    replicas: 2
+  cart:
+    replicas: 2
+  shipping:
+    replicas: 2
+  payment:
+    replicas: 2
+  aiops:
+    replicas: 2
+  dispatch:
+    enabled: false

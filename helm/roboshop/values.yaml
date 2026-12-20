@@ -2,8 +2,7 @@ global:
   imageRegistry: roboshop
   imageTag: v1
   imagePullPolicy: IfNotPresent
-
-namespace: roboshop
+  storageClassName: ""
 
 secrets:
   create: true
@@ -14,17 +13,41 @@ secrets:
   rabbitmqUser: "roboshop"
   rabbitmqPassword: "REPLACE_WITH_SECRET"
 
+# Shared non-secret runtime configuration rendered into <release>-config ConfigMap.
+config:
+  CATALOGUE_HOST: "catalogue"
+  CATALOGUE_PORT: "8080"
+  USER_HOST: "user"
+  USER_PORT: "8080"
+  CART_HOST: "cart"
+  CART_PORT: "8080"
+  CART_ENDPOINT: "cart:8080"
+  CATALOGUE_MONGO_URL: "mongodb://mongodb:27017/catalogue"
+  USER_MONGO_URL: "mongodb://mongodb:27017/users"
+  REDIS_HOST: "redis"
+  REDIS_URL: "redis://redis:6379"
+  DB_HOST: "mysql"
+  MYSQL_DATABASE: "cities"
+  DB_SSL: "false"
+  AMQP_HOST: "rabbitmq"
+  PROMETHEUS_URL: "http://prometheus:9090"
+
 ingress:
   enabled: false
   className: nginx
   host: roboshop.local
   annotations: {}
+  tls: []
 
 hpa:
   enabled: false
   minReplicas: 2
   maxReplicas: 5
   targetCPUUtilizationPercentage: 75
+
+pdb:
+  enabled: false
+  minAvailable: 1
 
 datastores:
   mongodb:
@@ -87,53 +110,65 @@ services:
     replicas: 1
     port: 8080
     probePath: /health
-    env:
-      MONGO: "true"
-      MONGO_URL: "mongodb://mongodb:27017/catalogue"
+    configEnv:
+      MONGO_URL: CATALOGUE_MONGO_URL
+    env: {}
   user:
     enabled: true
     image: user
     replicas: 1
     port: 8080
     probePath: /health
-    env:
-      MONGO: "true"
-      REDIS_URL: "redis://redis:6379"
-      MONGO_URL: "mongodb://mongodb:27017/users"
+    configEnv:
+      REDIS_URL: REDIS_URL
+      MONGO_URL: USER_MONGO_URL
+    env: {}
   cart:
     enabled: true
     image: cart
     replicas: 1
     port: 8080
     probePath: /health
-    env:
-      REDIS_HOST: "redis"
-      CATALOGUE_HOST: "catalogue"
-      CATALOGUE_PORT: "8080"
+    configEnv:
+      REDIS_HOST: REDIS_HOST
+      CATALOGUE_HOST: CATALOGUE_HOST
+      CATALOGUE_PORT: CATALOGUE_PORT
+    env: {}
   shipping:
     enabled: true
     image: shipping
     replicas: 1
     port: 8080
     probePath: /health
-    env:
-      CART_ENDPOINT: "cart:8080"
-      DB_HOST: "mysql"
+    startupProbe:
+      initialDelaySeconds: 15
+      periodSeconds: 5
+      failureThreshold: 30
+    configEnv:
+      CART_ENDPOINT: CART_ENDPOINT
+      DB_HOST: DB_HOST
+      DB_NAME: MYSQL_DATABASE
+      DB_SSL: DB_SSL
+    secretEnv:
+      DB_USER: mysql-user
+      DB_PASS: mysql-password
+    env: {}
   payment:
     enabled: true
     image: payment
     replicas: 1
     port: 8080
     probePath: /health
-    env:
-      CART_HOST: "cart"
-      CART_PORT: "8080"
-      USER_HOST: "user"
-      USER_PORT: "8080"
-      AMQP_HOST: "rabbitmq"
+    configEnv:
+      CART_HOST: CART_HOST
+      CART_PORT: CART_PORT
+      USER_HOST: USER_HOST
+      USER_PORT: USER_PORT
+      AMQP_HOST: AMQP_HOST
     secretEnv:
       AMQP_USER: rabbitmq-user
       AMQP_PASS: rabbitmq-password
+    env: {}
   frontend:
     enabled: true
     image: frontend
@@ -148,21 +183,23 @@ services:
     replicas: 1
     port: 8090
     probePath: /health
+    configEnv:
+      PROMETHEUS_URL: PROMETHEUS_URL
     env:
       AIOPS_ENABLE_LLM: "false"
       AIOPS_AUTO_REMEDIATION: "false"
-      PROMETHEUS_URL: "http://prometheus:9090"
   dispatch:
     enabled: false
     image: dispatch
     replicas: 1
     port: 8080
     probePath: ""
-    env:
-      AMQP_HOST: "rabbitmq"
+    configEnv:
+      AMQP_HOST: AMQP_HOST
     secretEnv:
       AMQP_USER: rabbitmq-user
       AMQP_PASS: rabbitmq-password
+    env: {}
 
 defaultResources:
   requests:

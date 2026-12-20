@@ -40,9 +40,15 @@ jobs:
         with:
           terraform_version: 1.9.5
       - run: |
-          terraform -chdir=terraform fmt -check
+          terraform -chdir=terraform fmt -check -recursive
           terraform -chdir=terraform init -backend=false
           terraform -chdir=terraform validate
+          terraform -chdir=terraform/free-tier init -backend=false
+          terraform -chdir=terraform/free-tier validate
+      - name: Validate helper scripts syntax
+        run: |
+          bash -n scripts/deploy-free-tier.sh
+          bash -n scripts/destroy-free-tier.sh
 
   build-aiops-image:
     runs-on: ubuntu-latest

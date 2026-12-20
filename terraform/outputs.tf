@@ -23,7 +23,27 @@ output "eks_cluster_name" {
   value       = module.eks.cluster_name
 }
 
+output "eks_cluster_version" {
+  description = "Amazon EKS Kubernetes version"
+  value       = module.eks.cluster_version
+}
+
 output "eks_cluster_endpoint" {
   description = "Amazon EKS cluster API server endpoint"
   value       = module.eks.cluster_endpoint
+}
+
+output "ecr_registry_prefix" {
+  description = "ECR registry prefix to pass to Helm global.imageRegistry"
+  value       = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/${var.project}"
+}
+
+output "ecr_repository_urls" {
+  description = "Map of service name to ECR repository URL"
+  value       = { for k, repo in aws_ecr_repository.services : k => repo.repository_url }
+}
+
+output "ebs_csi_role_arn" {
+  description = "IAM role ARN used by the aws-ebs-csi-driver addon"
+  value       = module.ebs_csi_irsa.iam_role_arn
 }

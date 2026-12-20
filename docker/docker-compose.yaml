@@ -103,6 +103,11 @@ services:
       context: ../services/shipping
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-roboshop}/shipping:${IMAGE_TAG:-v1}
+    environment:
+      DB_HOST: mysql
+      DB_NAME: ${MYSQL_DATABASE:-cities}
+      DB_USER: ${MYSQL_USER:-shipping}
+      DB_PASS: ${MYSQL_PASSWORD:-RoboShop@1}
     depends_on:
       cart:
         condition: service_started
