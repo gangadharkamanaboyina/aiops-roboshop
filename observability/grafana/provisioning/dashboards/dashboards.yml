@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Roboshop
+    orgId: 1
+    folder: Roboshop
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

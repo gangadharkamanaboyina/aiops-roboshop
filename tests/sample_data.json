@@ -1,0 +1,41 @@
+{
+  "incident_id": "INC-DEMO-001",
+  "alerts": [
+    {
+      "name": "ServiceDown",
+      "service": "mongodb",
+      "severity": "critical",
+      "timestamp": "2026-12-20T10:00:00Z",
+      "message": "MongoDB readiness probe failed"
+    },
+    {
+      "name": "HighErrorRate",
+      "service": "catalogue",
+      "severity": "critical",
+      "timestamp": "2026-12-20T10:01:00Z",
+      "message": "HTTP 5xx rate exceeded 20%"
+    },
+    {
+      "name": "HighLatencyP95",
+      "service": "user",
+      "severity": "warning",
+      "timestamp": "2026-12-20T10:01:30Z",
+      "message": "p95 latency exceeded 2.5s"
+    },
+    {
+      "name": "HighErrorRate",
+      "service": "frontend",
+      "severity": "warning",
+      "timestamp": "2026-12-20T10:02:00Z",
+      "message": "Upstream timeouts from /api/catalogue/"
+    }
+  ],
+  "metrics": [
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T09:50:00Z", "value": 210 },
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T09:52:00Z", "value": 215 },
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T09:54:00Z", "value": 212 },
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T09:56:00Z", "value": 218 },
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T09:58:00Z", "value": 214 },
+    { "service": "mongodb", "metric": "memory_mb", "timestamp": "2026-12-20T10:00:00Z", "value": 510 }
+  ]
+}

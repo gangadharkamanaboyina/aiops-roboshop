@@ -1,0 +1,191 @@
+services:
+  mongodb:
+    build:
+      context: ../services/mongodb
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/mongodb:${IMAGE_TAG:-v1}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" localhost:27017/test | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - mongodb:/data/db
+
+  redis:
+    build:
+      context: ../services/redis
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/redis:${IMAGE_TAG:-v1}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - redis:/data
+
+  mysql:
+    build:
+      context: ../services/mysql
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/mysql:${IMAGE_TAG:-v1}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-RoboShop@1}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cities}
+      MYSQL_USER: ${MYSQL_USER:-shipping}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-RoboShop@1}
+    volumes:
+      - mysql:/var/lib/mysql
+
+  rabbitmq:
+    build:
+      context: ../services/rabbitmq
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/rabbitmq:${IMAGE_TAG:-v1}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-roboshop}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-roboshop123}
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+
+  catalogue:
+    build:
+      context: ../services/catalogue
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/catalogue:${IMAGE_TAG:-v1}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  user:
+    build:
+      context: ../services/user
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/user:${IMAGE_TAG:-v1}
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  cart:
+    build:
+      context: ../services/cart
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/cart:${IMAGE_TAG:-v1}
+    depends_on:
+      redis:
+        condition: service_healthy
+      catalogue:
+        condition: service_started
+
+  shipping:
+    build:
+      context: ../services/shipping
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/shipping:${IMAGE_TAG:-v1}
+    depends_on:
+      cart:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+
+  payment:
+    build:
+      context: ../services/payment
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/payment:${IMAGE_TAG:-v1}
+    environment:
+      AMQP_USER: ${RABBITMQ_DEFAULT_USER:-roboshop}
+      AMQP_PASS: ${RABBITMQ_DEFAULT_PASS:-roboshop123}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      cart:
+        condition: service_started
+      user:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ../services/frontend
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/frontend:${IMAGE_TAG:-v1}
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - catalogue
+      - user
+      - cart
+      - shipping
+      - payment
+
+  aiops:
+    build:
+      context: ../aiops
+      dockerfile: Dockerfile
+    image: ${IMAGE_REGISTRY:-roboshop}/aiops:${IMAGE_TAG:-v1}
+    ports:
+      - "${AIOPS_PORT:-8090}:8090"
+    environment:
+      AIOPS_ENABLE_LLM: ${AIOPS_ENABLE_LLM:-false}
+      AIOPS_AUTO_REMEDIATION: "false"
+      PROMETHEUS_URL: http://prometheus:9090
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_local}
+    volumes:
+      - ../observability/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ../observability/grafana/provisioning/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+networks:
+  default:
+    driver: bridge
+    name: roboshop
+
+volumes:
+  mongodb:
+  redis:
+  mysql:
+  rabbitmq:
